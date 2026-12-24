@@ -34,4 +34,4 @@ claude plugin update usage-5h@sruta-tools
 
 Kod jest na licencji [MIT](LICENSE).
 
-Wyjątkiem są pliki w `plugins/security-audit/skills/security-vulnerability-audit/references/owasp-top10-2025/`. Pochodzą z [OWASP Top 10:2025](https://top10.owasp.org/2025/) i są objęte licencją [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Wyjątkiem są pliki w `plugins/security-audit/skills/security-vulnerability-audit/references/owasp-top10-2025/`. Pochodzą z [OWASP Top 10:2025](https://top10.owasp.org/2025/), © 2003-2025 The OWASP Foundation, Inc., i są objęte licencją [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Zmieniono w nich tylko formatowanie.

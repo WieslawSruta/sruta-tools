@@ -5,7 +5,7 @@ Marketplace pluginów do [Claude Code](https://claude.com/claude-code).
 | Plugin | Co robi |
 | --- | --- |
 | [security-audit](plugins/security-audit) | Skill, który sprawdza kod aplikacji według OWASP Top 10:2025 i zapisuje raport po polsku w `audit/<data>/` (Markdown i PDF). Przerwany audyt można dokończyć w kolejnej sesji. |
-| [usage-5h](plugins/usage-5h) | Mod, który nad polem wpisywania pokazuje zużycie limitu 5-godzinnego i 7-dniowego, czas do ich odnowienia oraz stan cache promptu. |
+| [usage-5h](plugins/usage-5h) | Mod, który nad polem wpisywania pokazuje zużycie limitu 5-godzinnego i 7-dniowego, czas do ich odnowienia oraz odliczanie na żywo do wygaśnięcia cache promptu (rozpoznaje, czy to cache na 5 minut, czy na godzinę). |
 
 ## Instalacja
 

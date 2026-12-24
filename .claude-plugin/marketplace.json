@@ -13,7 +13,7 @@
     {
       "name": "usage-5h",
       "source": "./plugins/usage-5h",
-      "description": "Pasek nad polem wpisywania: zużycie limitu 5-godzinnego i 7-dniowego oraz stan cache promptu.",
+      "description": "Pasek nad polem wpisywania: zużycie limitu 5-godzinnego i 7-dniowego oraz odliczanie na żywo do wygaśnięcia cache promptu.",
       "category": "productivity"
     }
   ]

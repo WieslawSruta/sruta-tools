@@ -1,17 +1,61 @@
 import { test, expect, mock } from 'claude-code/testing'
+import type { On, SessionPromptCache } from 'claude-code'
 
-const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: 'm' }
+const MIN = 60_000
+const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} }
+
+// the engine beneath the mod: its cache figures, how often they are read, and any model request
+function engine(on: On, promptCache?: SessionPromptCache) {
+  const state = { promptCache, reads: 0, modelCalls: 0 }
+  on('session.usage', () => {
+    state.reads += 1
+    return { value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [], promptCache: state.promptCache } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('model.complete', (_, _e, next) => { state.modelCalls += 1; return next(_e) })
+  on('model.fork', (_, _e, next) => { state.modelCalls += 1; return next(_e) })
+  return state
+}
+const START = { cwd: '/x', surface: 'desktop', isInteractive: true } as const
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`a main-thread response puts the cache timer in the band (${surface})`, async ($, on) => {
-    mock.clock(on)
-    on('turn.step', async function* ($, e) {
-      return { turnId: e.turnId, index: e.index, answer: 'hi', toolUses: [], stopReason: 'end_turn', usage }
-    })
-
-    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'm', messageCount: 1 })) { /* drain */ }
-
-    const band = await $.ui.mount({ plugin: 'usage-5h', surface, component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 10 }, view: {} } })
-    expect((await band.find({ type: 'Text', text: 'cache 0m temu' }))?.props.color).toBe('success')
+  test(`a resumed session shows its cache at once and ticks every second (${surface})`, async ($, on) => {
+    const clock = mock.clock(on)
+    engine(on, { isWarm: true, expiresAt: 40 * MIN, ttl: '1h' })
+    await $.session.start(START)
+    const band = await $.ui.mount({ plugin: 'usage-5h', surface, component: 'AbovePrompt', props })
+    expect(await band.find({ type: 'Text', text: 'cache 1h: zostało 40:00' })).toBeDefined()
+    await clock.advance(1000)
+    expect(await band.find({ type: 'Text', text: 'cache 1h: zostało 39:59' })).toBeDefined()
   })
 }
+
+test('a 5m cache counts from five minutes, expires, and only then stops ticking every second', async ($, on) => {
+  const clock = mock.clock(on)
+  const state = engine(on, { isWarm: true, expiresAt: 5 * MIN, ttl: '5m' })
+  await $.session.start(START)
+  const band = await $.ui.mount({ plugin: 'usage-5h', surface: 'desktop', component: 'AbovePrompt', props })
+  expect(await band.find({ type: 'Text', text: 'cache 5m: zostało 5:00' })).toBeDefined()
+  await clock.advance(5 * MIN)
+  expect((await band.find({ type: 'Text', text: 'cache 5m wygasł (0m temu)' }))?.props.color).toBe('error')
+  const before = state.reads
+  await clock.advance(10 * MIN)
+  expect(state.reads - before).toBe(10)
+  expect(state.modelCalls).toBe(0)
+})
+
+test('a renewal the engine reports restarts the countdown', async ($, on) => {
+  const clock = mock.clock(on)
+  const state = engine(on)
+  await $.session.start(START)
+  const band = await $.ui.mount({ plugin: 'usage-5h', surface: 'desktop', component: 'AbovePrompt', props })
+  expect(await band.find({ type: 'Text' })).toBe(undefined)
+  state.promptCache = { isWarm: true, expiresAt: clock.now() + 60 * MIN, ttl: '1h' }
+  await $.session.measure({ context: { window: 200_000 }, rateLimits: [], promptCache: state.promptCache, changed: ['promptCache'] })
+  await clock.advance(30 * MIN)
+  expect(await band.find({ type: 'Text', text: 'cache 1h: zostało 30:00' })).toBeDefined()
+  state.promptCache = { isWarm: true, expiresAt: clock.now() + 60 * MIN, ttl: '1h' }
+  await clock.advance(1000)
+  expect(await band.find({ type: 'Text', text: 'cache 1h: zostało 59:59' })).toBeDefined()
+})

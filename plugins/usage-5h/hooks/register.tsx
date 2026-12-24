@@ -1,15 +1,13 @@
-import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
+import type { EngineInterface, Register, SessionPromptCache, SessionRateLimit, Timer } from 'claude-code'
 
 const BAR_WIDTH = 6
-// prompt cache TTL of this session's requests (1h; 5m when usage goes into overage)
-const CACHE_TTL_MS = 60 * 60_000
-// under this much time left the cache shows as about to expire
-const CACHE_WARN_MS = 10 * 60_000
+// while the cache is warm the countdown moves every second
+const LIVE_TICK_MS = 1_000
+// with no countdown running, the band only shows whole minutes
+const IDLE_TICK_MS = 60_000
+const CACHE_TTL_MS = { '5m': 5 * 60_000, '1h': 60 * 60_000 }
 // from this share of a rate-limit window used, the window shows red
 const LIMIT_WARN_PERCENT = 80
-
-const lastResponseAt = atom({ plugin: 'usage-5h', key: 'lastResponseAt' } as const, null)
 
 export type Tone = 'success' | 'warning' | 'error'
 
@@ -23,6 +21,11 @@ export function formatDuration(ms: number): string {
   const m = minutes % 60
   if (d > 0) return `${d}d ${h}h`
   return h > 0 ? `${h}h ${m}m` : `${m}m`
+}
+
+export function formatCountdown(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 export function formatWindow(label: string, w: SessionRateLimit | undefined, now: number): Part | undefined {
@@ -39,62 +42,66 @@ export function formatWindow(label: string, w: SessionRateLimit | undefined, now
   return w.percentUsed >= LIMIT_WARN_PERCENT ? { text, tone: 'error' } : { text }
 }
 
-export function formatParts(limits: readonly SessionRateLimit[], lastAt: number | null, now: number): Part[] {
+export function formatParts(limits: readonly SessionRateLimit[], cache: SessionPromptCache | undefined, now: number): Part[] {
   return [
     formatWindow('5h', limits.find(l => l.kind === 'five_hour'), now),
     formatWindow('7d', limits.find(l => l.kind === 'seven_day'), now),
-    formatCache(lastAt, now),
+    formatCache(cache, now),
   ].filter(p => p !== undefined)
 }
 
-export function formatCache(lastAt: number | null, now: number): Part | undefined {
-  if (lastAt === null) return undefined
-  const ago = now - lastAt
-  const left = CACHE_TTL_MS - ago
-  if (left <= 0) return { text: `cache wygasł (${formatDuration(ago)} temu)`, tone: 'error' }
+export function formatCache(cache: SessionPromptCache | undefined, now: number): Part | undefined {
+  if (cache?.expiresAt === undefined) return undefined
+  const left = cache.expiresAt - now
+  if (left <= 0) return { text: `cache ${cache.ttl} wygasł (${formatDuration(-left)} temu)`, tone: 'error' }
   return {
-    text: `cache ${formatDuration(ago)} temu, zostało ${formatDuration(left)}`,
-    tone: left <= CACHE_WARN_MS ? 'warning' : 'success',
+    text: `cache ${cache.ttl}: zostało ${formatCountdown(left)}`,
+    // the last sixth of its life: 10 minutes of 1h, 50 seconds of 5m
+    tone: left <= CACHE_TTL_MS[cache.ttl] / 6 ? 'warning' : 'success',
   }
 }
 
-let limits: readonly SessionRateLimit[] = []
+type Figures = { rateLimits: readonly SessionRateLimit[]; promptCache?: SessionPromptCache }
 
-function redraw($: EngineInterface) {
+let limits: readonly SessionRateLimit[] = []
+let cache: SessionPromptCache | undefined
+let timer: Timer | undefined
+let tickMs = 0
+
+async function show($: EngineInterface, figures: Figures) {
+  limits = figures.rateLimits
+  cache = figures.promptCache
   $.ui.invalidate('ui.render')
+
+  const isCounting = cache?.expiresAt !== undefined && cache.expiresAt > (await $.clock.now())
+  const wantedMs = isCounting ? LIVE_TICK_MS : IDLE_TICK_MS
+  if (timer && tickMs === wantedMs) return
+  timer?.cancel()
+  tickMs = wantedMs
+  timer = $.clock.every(wantedMs, () => refresh($))
+}
+
+// the engine's own figures, read locally: no model request, no tokens
+async function refresh($: EngineInterface) {
+  await show($, await $.session.usage())
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    // the line moved from the status line to the band above the prompt
-    $.ui.status(undefined)
-    limits = (await $.session.usage()).rateLimits
-    redraw($)
-    $.clock.every(30_000, () => redraw($))
+    await refresh($)
     return next(e)
   })
 
+  // raised after a response, and whenever the cache's lifetime or expiry moves
   on('session.measure', async ($, e, next) => {
-    limits = e.rateLimits
-    redraw($)
+    await show($, e)
     return next(e)
-  })
-
-  // every main-thread model response refreshes the prompt cache
-  on('turn.step', async function* ($, e, next) {
-    const response = yield* next(e)
-    if (e.agentId === undefined && response.usage !== null) {
-      const now = await $.clock.now()
-      await update($, lastResponseAt, () => now)
-      redraw($)
-    }
-    return response
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
 
-    const parts = formatParts(limits, await read($, lastResponseAt), await $.clock.now())
+    const parts = formatParts(limits, cache, await $.clock.now())
     if (parts.length === 0) return next(e)
 
     const { Box, Text } = $.ui.resolve(e)

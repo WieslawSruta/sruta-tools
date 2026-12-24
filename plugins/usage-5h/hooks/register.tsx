@@ -1,6 +1,9 @@
 import type { EngineInterface, Register, SessionPromptCache, SessionRateLimit, Timer } from 'claude-code'
 
 const BAR_WIDTH = 6
+// the drawn bar, in character cells: thinner than a line of text
+const GAUGE_WIDTH = 8
+const GAUGE_HEIGHT = 0.3
 // while the cache is warm the countdown moves every second
 const LIVE_TICK_MS = 1_000
 // with no countdown running, the band only shows whole minutes
@@ -12,7 +15,7 @@ const LIMIT_WARN_PERCENT = 80
 export type Tone = 'success' | 'warning' | 'error'
 
 // one piece of the band; without a tone it is drawn dim
-export type Part = { text: string; tone?: Tone }
+export type Part = { text: string; tone?: Tone; gauge?: { label: string; percent: number } }
 
 export function formatDuration(ms: number): string {
   const minutes = Math.max(0, Math.ceil(ms / 60_000))
@@ -34,12 +37,17 @@ export function formatWindow(label: string, w: SessionRateLimit | undefined, now
   const resetsAt = w.resetsAt ? Date.parse(w.resetsAt) : NaN
   if (!Number.isNaN(resetsAt) && resetsAt <= now) return { text: `${label} odnowiony` }
 
-  const pct = Math.min(100, w.percentUsed)
-  const filled = Math.round((pct / 100) * BAR_WIDTH)
-  const bar = '█'.repeat(filled) + '░'.repeat(BAR_WIDTH - filled)
   const reset = Number.isNaN(resetsAt) ? '' : ` reset ${formatDuration(resetsAt - now)}`
-  const text = `${label} ${bar} ${w.percentUsed}%${reset}`
-  return w.percentUsed >= LIMIT_WARN_PERCENT ? { text, tone: 'error' } : { text }
+  const text = `${w.percentUsed}%${reset}`
+  const gauge = { label, percent: Math.max(0, Math.min(100, w.percentUsed)) }
+  return w.percentUsed >= LIMIT_WARN_PERCENT ? { text, gauge, tone: 'error' } : { text, gauge }
+}
+
+// a part as one line of characters, the bar included: how the terminal shows it
+export function asLine({ text, gauge }: Part): string {
+  if (!gauge) return text
+  const filled = Math.round((gauge.percent / 100) * BAR_WIDTH)
+  return `${gauge.label} ${'█'.repeat(filled)}${'░'.repeat(BAR_WIDTH - filled)} ${text}`
 }
 
 export function formatParts(limits: readonly SessionRateLimit[], cache: SessionPromptCache | undefined, now: number): Part[] {
@@ -105,12 +113,27 @@ export const register: Register = on => {
     if (parts.length === 0) return next(e)
 
     const { Box, Text } = $.ui.resolve(e)
+    const write = (text: string, tone?: Tone) => (tone ? <Text color={tone}>{text}</Text> : <Text dimColor>{text}</Text>)
+    // off the terminal the block characters differ in height, so the bar is drawn from boxes
+    const draw = ({ text, tone, gauge }: Part) =>
+      gauge && e.surface !== 'terminal' ? (
+        <Box alignItems="center" gap={1}>
+          {write(gauge.label, tone)}
+          <Box width={GAUGE_WIDTH} height={GAUGE_HEIGHT} flexShrink={0} backgroundColor="promptBorder">
+            <Box width={`${Math.round(gauge.percent)}%`} height={GAUGE_HEIGHT} backgroundColor={tone ?? 'text'} />
+          </Box>
+          {write(text, tone)}
+        </Box>
+      ) : (
+        write(asLine({ text, gauge }), tone)
+      )
+
     return (
       // one empty row keeps the band apart from the chat above
-      <Box marginTop={1}>
+      <Box marginTop={1} alignItems="center">
         {parts.map((part, i) => [
           i > 0 && <Text dimColor>{' │ '}</Text>,
-          part.tone ? <Text color={part.tone}>{part.text}</Text> : <Text dimColor>{part.text}</Text>,
+          draw(part),
         ])}
       </Box>
     )

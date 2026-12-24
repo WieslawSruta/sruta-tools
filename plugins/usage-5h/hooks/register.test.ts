@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { formatParts, formatWindow, formatCache, formatCountdown, formatDuration } from './register'
+import { asLine, formatParts, formatWindow, formatCache, formatCountdown, formatDuration } from './register'
 
 const NOW = Date.parse('2026-10-09T10:00:00Z')
 const MIN = 60_000
@@ -12,11 +12,13 @@ const limits = [
 ]
 
 test('5h window: bar, percent and time to reset', () => {
-  expect(formatWindow('5h', limits[1], NOW)).toEqual({ text: '5h █░░░░░ 23.5% reset 2h 14m' })
+  const part = formatWindow('5h', limits[1], NOW)
+  expect(part).toEqual({ text: '23.5% reset 2h 14m', gauge: { label: '5h', percent: 23.5 } })
+  expect(asLine(part!)).toBe('5h █░░░░░ 23.5% reset 2h 14m')
 })
 
 test('7d window shows days', () => {
-  expect(formatWindow('7d', limits[0], NOW)).toEqual({ text: '7d ██░░░░ 41% reset 3d 4h' })
+  expect(asLine(formatWindow('7d', limits[0], NOW)!)).toBe('7d ██░░░░ 41% reset 3d 4h')
 })
 
 test('window past its reset says renewed', () => {
@@ -24,7 +26,7 @@ test('window past its reset says renewed', () => {
 })
 
 test('parts: 5h, 7d, then cache', () => {
-  expect(formatParts(limits, hour(48 * MIN), NOW).map(p => p.text)).toEqual([
+  expect(formatParts(limits, hour(48 * MIN), NOW).map(asLine)).toEqual([
     '5h █░░░░░ 23.5% reset 2h 14m',
     '7d ██░░░░ 41% reset 3d 4h',
     'cache 1h: zostało 48:00',

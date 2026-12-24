@@ -1,0 +1,7 @@
+{
+  "name": "security-audit",
+  "version": "0.1.0",
+  "description": "Audyt bezpieczeństwa kodu według OWASP Top 10:2025 z raportem po polsku (Markdown i PDF).",
+  "author": { "name": "Wiesław Sruta" },
+  "keywords": ["security", "owasp", "audit"]
+}

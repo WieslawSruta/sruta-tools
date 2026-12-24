@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "sruta-tools",
+  "description": "Pluginy do Claude Code: audyt bezpieczeństwa kodu i podgląd zużycia limitów.",
+  "owner": { "name": "Wiesław Sruta" },
+  "plugins": [
+    {
+      "name": "security-audit",
+      "source": "./plugins/security-audit",
+      "description": "Audyt bezpieczeństwa kodu według OWASP Top 10:2025 z raportem po polsku (Markdown i PDF).",
+      "category": "security"
+    },
+    {
+      "name": "usage-5h",
+      "source": "./plugins/usage-5h",
+      "description": "Pasek nad polem wpisywania: zużycie limitu 5-godzinnego i 7-dniowego oraz stan cache promptu.",
+      "category": "productivity"
+    }
+  ]
+}

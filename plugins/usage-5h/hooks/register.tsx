@@ -3,7 +3,7 @@ import type { EngineInterface, Register, SessionPromptCache, SessionRateLimit, T
 const BAR_WIDTH = 6
 // the drawn bar, in character cells: thinner than a line of text
 const GAUGE_WIDTH = 8
-const GAUGE_HEIGHT = 0.3
+const GAUGE_HEIGHT = 0.5
 // while the cache is warm the countdown moves every second
 const LIVE_TICK_MS = 1_000
 // with no countdown running, the band only shows whole minutes

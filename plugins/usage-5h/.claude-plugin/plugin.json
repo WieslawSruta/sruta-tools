@@ -1,1 +1,1 @@
-{ "name": "usage-5h", "version": "0.4.1", "description": "Shows 5h and 7d rate-limit usage and a live countdown to the prompt cache expiry in a band above the prompt", "license": "MIT" }
+{ "name": "usage-5h", "version": "0.4.2", "description": "Shows 5h and 7d rate-limit usage and a live countdown to the prompt cache expiry in a band above the prompt", "license": "MIT" }
